@@ -1,0 +1,32 @@
+#!/bin/sh
+
+get_cpu_info() {
+    if [ $(uname -s) = "Linux" ]; then
+        set -- $(awk '/^cpu / {print $2, $3, $4, $5, $6, $7, $8}' /proc/stat)
+        user=$1 nice=$2 system=$3 idle=$4 iowait=$5 irq=$6 softirq=$7
+        total=$((user + nice + system + idle + iowait + irq + softirq))
+        echo $total $idle $iowait
+    else
+        set -- $(sysctl -n kern.cp_time)
+        user=$1 nice=$2 system=$3 intr=$4 idle=$5
+        total=$((user + nice + system + intr + idle))
+        echo $total $idle 0
+    fi
+}
+
+set -- $(get_cpu_info)
+total1=$1 idle1=$2 iowait1=$3
+
+sleep 0.5
+
+set -- $(get_cpu_info)
+total2=$1 idle2=$2 iowait2=$3
+
+total_diff=$((total2 - total1))
+idle_diff=$((idle2 - idle1 + iowait2 - iowait1))
+
+if [ "$total_diff" -eq 0 ]; then
+    echo 0
+else
+    echo $((100 - idle_diff * 100 / total_diff))
+fi

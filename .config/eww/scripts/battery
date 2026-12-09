@@ -1,0 +1,46 @@
+#!/bin/sh
+
+if [ $(uname -s) = "Linux" ]; then
+    if [ "$(ls -1d /sys/class/power_supply/BAT* 2>&1 | wc -l)" -gt 0 ]; then
+        has_battery=true
+    else
+        has_battery=false
+    fi
+else
+    if sysctl hw.acpi.battery.units >/dev/null 2>&1 &&
+    [ "$(sysctl -n hw.acpi.battery.units)" -gt 0 ]; then
+        has_battery=true
+    else
+        has_battery=false
+    fi
+fi
+
+if [ "$has_battery" = true ]; then
+    if [ $(uname -s) = "Linux" ]; then
+        pct=$(cat /sys/class/power_supply/BAT0/capacity)
+
+        case $(cat /sys/class/power_supply/BAT0/status) in
+            Charging)
+                charging="true"
+                ;;
+            *)
+                charging="false"
+                ;;
+        esac
+    else
+        pct=$(sysctl -n hw.acpi.battery.life)
+        case $(sysctl -n hw.acpi.battery.state) in
+            2)
+                charging="true"
+                ;;
+            *)
+                charging="false"
+                ;;
+        esac
+    fi
+else
+    pct=0
+    charging="false"
+fi
+
+printf '{"has_battery":%b,"capacity":%d,"charging":"%s"}\n' "$has_battery" "$pct" "$charging"

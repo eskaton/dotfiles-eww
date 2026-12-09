@@ -1,0 +1,396 @@
+;; ============================================================
+;; Variables
+;; ============================================================
+
+(defpoll hostname
+    :interval "12h"
+    :initial ""
+    `hostname`)
+
+(defpoll home
+    :interval "12h"
+    :initial "/"
+    `printenv HOME`)
+
+(defpoll window_title
+    :interval "1s"
+    :initial ""
+    `~/.config/eww/scripts/windowtitle`)
+
+(defpoll cpu
+    :interval "1s"
+    :initial "0"
+    `~/.config/eww/scripts/cpu`)
+
+(defpoll memory
+    :interval "5s"
+    :initial "0"
+    `~/.config/eww/scripts/memory`)
+
+(defpoll swap
+    :interval "10s"
+    :initial "0"
+    `~/.config/eww/scripts/swap`)
+
+(defpoll disk_home
+  :interval "20s"
+  :initial "0"
+  `~/.config/eww/scripts/disk /home`)
+
+(defpoll date
+    :interval "1s"
+    `date '+%a %b %-d %H:%M:%S'`)
+
+(defpoll weather
+    :interval "15m"
+    :initial `{"station":"LSZH","tempC":0,"windKmh":0,"icon":"sunny"}`
+    `~/.config/eww/scripts/weather`)
+
+(defpoll workspaces
+    :interval "5s"
+    :initial "[]"
+    `~/.config/eww/scripts/workspaces`)
+
+(deflisten xmonad_state
+    :initial `{"current":"","visible":"","nonEmpty":,"layout":""}`
+    `~/.config/eww/scripts/xmonad-state`)
+
+(defpoll volume
+    :interval "1s"
+    :initial `{"percent":0,"muted":false}`
+    `~/.config/eww/scripts/volume`)
+
+(defpoll network
+  :interval "10s"
+  :initial `{"rx":"0","tx":"0","unit":"KB/s"}`
+  `~/.config/eww/scripts/network`)
+
+(defpoll battery
+    :interval "1s"
+    :initial `{"has_battery":false,"capacity":0,"charging":false}`
+    `~/.config/eww/scripts/battery`)
+
+;; ============================================================
+;; Widgets
+;; ============================================================
+
+(defwidget network-widget []
+  (box
+    :class "metric-group"
+    :orientation "h"
+    :space-evenly false
+    (image
+      :class "network-icon"
+      :path "${home}/.config/eww/icons/network.png"
+      :image-width 14
+      :image-height 14)
+    (label :class "network-rx" :text "${network.rx}")
+    (label :class "network-separator" :text "/")
+    (label :class "network-tx" :text "${network.tx}")
+    (label :class "metric" :text " ${network.unit}")))
+
+(defwidget hostname []
+  (box
+    :class "hostname"
+    (label :text hostname)))
+
+(defwidget workspaces []
+  (box
+   :class "workspaces"
+   :orientation "h"
+   :space-evenly false
+   :spacing 6
+   :hexpand false
+   :halign "start"
+   
+   (for workspace in workspaces
+   (box
+    :class {
+    xmonad_state.current == workspace.name
+         ? "workspace active"
+         : matches(xmonad_state.visible, ",${workspace.name},")
+         ? "workspace visible"
+         : "workspace"
+    }
+    (eventbox
+     :class "workspace-eventbox"
+     :onclick {
+          xmonad_state.current == workspace.name || matches(xmonad_state.visible, ",${workspace.name},")
+          ? "true"
+          : "xdotool set_desktop ${workspace.number}"
+     }
+     :cursor {
+          xmonad_state.current == workspace.name || matches(xmonad_state.visible, ",${workspace.name},")
+          ? "default"
+          : "pointer"
+     }
+     (label
+           :class {
+           matches(xmonad_state.nonEmpty, ",${workspace.name},")
+           ? "workspace-label has-windows"
+           : "workspace-label"
+           }
+           :text {
+           xmonad_state.current == workspace.name
+           ? "[${workspace.name}]"
+           : matches(xmonad_state.visible, ",${workspace.name},")
+           ? "(${workspace.name})"
+           : workspace.name
+           }))))))
+
+(defwidget layout []
+  (box
+   :orientation "h"
+   :space-evenly false
+   (label
+    :class "separator"
+    :text ":")
+   (label
+    :text "${xmonad_state.layout}")))
+
+(defwidget window-title []
+  (box
+    :orientation "h"
+    :space-evenly false
+    (label
+      :class "separator"
+      :text ":"
+      :visible {window_title != ""})
+    (label
+      :class "window-title"
+      :halign "start"
+      :limit-width 120
+      :text window_title)))
+
+(defwidget volume-widget []
+  (eventbox
+    :onclick "mixer vol.mute=toggle"
+    :onscroll "~/.config/eww/scripts/volume-adjust {}"
+    :cursor "pointer"
+    (box
+      :class "metric-group"
+      :orientation "h"
+      :space-evenly false
+      (image
+        :class "volume-icon"
+        :path {volume.muted
+          ? "${home}/.config/eww/icons/volume-muted.png"
+          : volume.percent < 50
+            ? "${home}/.config/eww/icons/volume-low.png"
+            : "${home}/.config/eww/icons/volume-high.png"}
+        :image-width 14
+        :image-height 14)
+      (label
+        :class "metric"
+        :text {volume.muted ? "muted" : "${volume.percent}%"}))))
+
+(defwidget usage-metric [icon value label]
+  (box
+    :class "metric-group"
+    :orientation "h"
+    :space-evenly false
+    (image
+      :class "${icon}-icon"
+      :path "${home}/.config/eww/icons/${icon}.png"
+      :image-width 14
+      :image-height 14)
+    (label
+      :class {value > 80 ? "metric usage-high" : value > 50 ? "metric usage-medium" : "metric usage-low"}
+      :text label)))
+
+(defwidget memory-widget []
+  (box
+    :class "metric-group"
+    :orientation "h"
+    :space-evenly false
+    (image
+      :class "memory-icon"
+      :path "${home}/.config/eww/icons/memory.png"
+      :image-width 14
+      :image-height 14)
+    (label
+      :class {memory > 80 ? "metric usage-high" : memory > 50 ? "metric usage-medium" : "metric usage-low"}
+      :text "${memory}%")
+    (label
+      :class "separator"
+      :text " * ")
+    (label
+      :class "metric"
+      :text "${swap}%")))
+
+(defwidget disk-entry [mount value last]
+  (box
+    :orientation "h"
+    :space-evenly false
+    (label
+      :class "metric"
+      :text "${mount}: ")
+    (label
+      :class {value > 80 ? "metric usage-high" : value > 50 ? "metric usage-medium" : "metric usage-low"}
+      :text "${value}%")
+    (label
+      :class "separator"
+      :visible {!last}
+      :text " * ")))
+
+(defwidget disk-widget []
+  (box
+    :class "metric-group"
+    :orientation "h"
+    :space-evenly false
+    (image
+      :class "disk-icon"
+      :path "${home}/.config/eww/icons/disk.png"
+      :image-width 14
+      :image-height 14)
+    (disk-entry :mount "/home" :value disk_home :last true)))
+
+(defwidget weather-widget []
+  (box
+    :class "weather-group"
+    :orientation "h"
+    :space-evenly false
+    (image
+      :class "weather-icon"
+      :path {weather.icon == "sunny" ? "${home}/.config/eww/icons/sunny.png"
+      : weather.icon == "partly-cloudy" ? "${home}/.config/eww/icons/partly-cloudy.png"
+      : weather.icon == "cloudy" ? "${home}/.config/eww/icons/cloudy.png"
+      : weather.icon == "rain" ? "${home}/.config/eww/icons/rain.png"
+      : weather.icon == "snow" ? "${home}/.config/eww/icons/snow.png"
+      : weather.icon == "storm" ? "${home}/.config/eww/icons/storm.png"
+      : "${home}/.config/eww/icons/fog.png"}
+      :image-width 14
+      :image-height 14)
+    (label
+      :class "metric"
+      :text "${weather.station}: ")
+    (label
+      :class {weather.tempC < 10 ? "metric temp-low" : weather.tempC > 25 ? "metric temp-high" : "metric temp-normal"}
+      :text "${weather.tempC}")
+    (label
+      :class "metric"
+      :text "°C ")
+    (label
+      :class "metric"
+      :text "${weather.windKmh} km/h")))
+
+(defwidget battery-widget []
+  (box
+    :class "metric-group"
+    :orientation "h"
+    :space-evenly false
+    (image
+      :class "battery-icon"
+      :path {battery.charging == "true" ? "${home}/.config/eww/icons/battery-charging.png" : "${home}/.config/eww/icons/battery.png"}
+      :image-width 14
+      :image-height 14)
+    (label
+      :class {battery.capacity < 20 ? "metric battery-low" : battery.capacity < 50 ? "metric battery-normal" : "metric battery-high"}
+      :text  "${battery.capacity}%")))
+
+;; ============================================================
+;; Bar
+;; ============================================================
+
+(defwidget left []
+  (box
+   :class "left"
+   :orientation "h"
+   :hexpand false
+   :vexpand false
+   :space-evenly false
+   :halign "start"
+   (hostname)
+   (label
+    :class "separator"
+    :text "|")
+   (workspaces)
+   (layout)   
+   (window-title)))
+
+(defwidget right []
+  (box
+   :class "right"
+   :orientation "h"
+   :hexpand false
+   :vexpand false
+   :spacing 0
+   :space-evenly false
+   :halign "end"
+
+   (volume-widget)
+
+   (label
+    :class "separator"
+    :text "|")
+
+   (network-widget)
+
+   (label
+    :class "separator"
+    :text "|")
+
+   (usage-metric :icon "cpu" :value cpu :label "${cpu}%")
+
+   (label
+    :class "separator"
+    :text "|")
+
+   (memory-widget)
+   
+   (label
+    :class "separator"
+    :text "|")
+
+   (disk-widget)
+  
+   (label
+    :class "separator"
+    :text "|")
+
+   (weather-widget)
+
+   (label
+    :class "separator"
+    :text "|")
+
+   (label
+    :class "date"
+    :text "${date}")
+  
+   (label
+    :class "separator"
+    :text "|"
+    :visible {battery.has_battery})
+
+   (box
+    :visible {battery.has_battery == "true"}
+    (battery-widget))
+  ))
+
+(defwindow bar
+    :monitor 0
+    :reserve (struts :distance "26px" :side "top")
+    :geometry (geometry
+          :x "0%"
+          :y "0px"
+          :width "100%"
+          :height "26px"
+          :anchor "top center")
+    :stacking "bg"
+    :focusable false
+    (box
+     :orientation "h"
+     :class "bar"
+     :hexpand true
+     :space-evenly false
+     (box
+      :hexpand false
+      :halign "start"
+      (left))
+     (box
+      :hexpand true)
+     (box
+      :hexpand false
+      :halign "end"
+      (right))))

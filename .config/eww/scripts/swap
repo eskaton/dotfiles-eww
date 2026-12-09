@@ -1,0 +1,27 @@
+#!/bin/sh
+
+if [ $(uname -s) = "Linux" ]; then
+    awk '
+    NR > 1 {
+        total += $3
+        used += $4
+    }
+    END {
+        if (total > 0)
+            printf "%d\n", used * 100 / total
+        else
+            print "0"
+    }' /proc/swaps
+else
+    swapinfo -k | awk '
+    NR > 1 && $1 != "Total" {
+        total += $2
+        used += $3
+    }
+    END {
+        if (total > 0)
+            printf "%d", used * 100 / total
+        else
+            print "0"
+    }'
+fi

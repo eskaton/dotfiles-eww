@@ -1,0 +1,18 @@
+#!/bin/sh
+
+if [ $(uname -s) = "Linux" ]; then
+    pct=$(amixer get Master | awk -F'[][]' '/Left:/ { print $2 }' | sed 's/%//')
+    mute=$(amixer get Master | awk -F'[][]' '/Left:/ { print $4 }')
+else
+    vol_frac=$(mixer vol | sed -n 's/^vol\.volume=\([0-9.]*\):.*/\1/p')
+    mute=$(mixer vol | grep '^vol\.mute=' | cut -d= -f2)
+
+    pct=$(awk -v v="$vol_frac" 'BEGIN { printf "%.0f", v * 100 }')
+fi
+
+case "$mute" in
+    yes|off) muted=true ;;
+    *)      muted=false ;;
+esac
+
+echo "{\"percent\":${pct},\"muted\":${muted}}"

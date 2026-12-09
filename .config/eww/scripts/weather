@@ -1,0 +1,150 @@
+#!/bin/sh
+# ============================================================
+# Weather widget script for eww — fetches and parses a METAR
+# report for a given station and emits JSON for eww to consume.
+# ============================================================
+
+station="LSZH"
+
+# ------------------------------------------------------------
+# City/region name lookup.
+# METAR station codes (ICAO identifiers) don't carry human-
+# readable location info themselves, so we map them by hand.
+# Falls back to the raw code if not in the table.
+# ------------------------------------------------------------
+city_name() {
+    case "$1" in
+        LSZH) echo "Zurich" ;;
+        LSGG) echo "Geneva" ;;
+        LSZB) echo "Bern" ;;
+        LSZR) echo "St. Gallen" ;;
+        LSGL) echo "Lausanne" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+city=$(city_name "$station")
+
+# ------------------------------------------------------------
+# Fetch the raw METAR report as plain text, e.g.:
+# "LSZH 281150Z 24008KT 9999 FEW035 SCT100 18/12 Q1015 NOSIG"
+# ------------------------------------------------------------
+metar=$(curl -s "https://aviationweather.gov/api/data/metar?ids=${station}&format=raw")
+
+# Fallback JSON if the fetch fails or nothing useful is found.
+fallback() {
+    echo "{\"station\":\"${city}\",\"tempC\":0,\"windKmh\":0,\"icon\":\"sunny\"}"
+    exit 0
+}
+
+[ -z "$metar" ] && fallback
+
+# ------------------------------------------------------------
+# TEMPERATURE / DEWPOINT GROUP
+# Format: TT/DD  (e.g. "18/12", or "M02/M05" for negative temps)
+# "M" prefix means "minus" in METAR notation.
+# We only need the temperature (first number), not dewpoint.
+# ------------------------------------------------------------
+temp_field=$(echo "$metar" | grep -oE '(M?[0-9]{2})/(M?[0-9]{2})' | head -1)
+temp_raw=$(echo "$temp_field" | cut -d/ -f1)
+temp=$(echo "$temp_raw" | sed -E 's/^M/-/; s/^(-?)0+([0-9])/\1\2/; s/^-0([.]0+)?$/0/')   # "M02" -> "-2", "08" -> "8", "00" -> "0"
+
+# ------------------------------------------------------------
+# WIND GROUP
+# Format: dddssKT or dddssGggKT or VRBssKT
+#   ddd = direction in degrees (or VRB = variable direction)
+#   ss  = sustained speed in knots
+#   Gg  = optional gust speed in knots (e.g. G20)
+#   KT  = knots (could also be MPS/KMH on some non-US stations,
+#         but aviationweather.gov normalizes to KT)
+# Examples: "24008KT" (240°, 8kt), "24008G20KT" (gusting 20kt),
+#           "VRB03KT" (variable direction, 3kt)
+# ------------------------------------------------------------
+wind_field=$(echo "$metar" | grep -oE '(VRB|[0-9]{3})[0-9]{2,3}(G[0-9]{2,3})?KT' | head -1)
+wind_kt=$(echo "$wind_field" | sed -E 's/^(VRB|[0-9]{3})([0-9]{2,3})(G[0-9]{2,3})?KT/\2/')
+
+[ -z "$temp" ] || [ -z "$wind_kt" ] && fallback
+
+# Convert knots to km/h (1 kt = 1.852 km/h) and round.
+wind_kmh=$(printf "%.0f" "$(echo "$wind_kt * 1.852" | bc)")
+
+# ------------------------------------------------------------
+# ICON SELECTION
+# METAR encodes two independent things we care about:
+#   1. Present weather phenomena (precipitation, obscuration)
+#   2. Sky cover / cloud amount
+# Phenomena take priority — e.g. if it's raining under a
+# scattered-cloud sky, "rain" is more informative than "sunny".
+# ------------------------------------------------------------
+
+# --- Present weather phenomena ---
+# General format: [intensity][descriptor]phenomenon
+#   intensity:  "-" = light, "+" = heavy, none = moderate
+#   descriptor: MI=shallow, BC=patches, PR=partial, DR=drifting,
+#               BL=blowing, SH=showers, TS=thunderstorm,
+#               FZ=freezing, VC=in the vicinity
+#   phenomenon: RA=rain, DZ=drizzle, SN=snow, SG=snow grains,
+#               PL=ice pellets, GR=hail, GS=small hail/snow
+#               pellets, FG=fog, BR=mist, HZ=haze, FU=smoke,
+#               SQ=squall, TS=thunderstorm (also a phenomenon
+#               on its own, e.g. "TS" or "VCTS" = ts nearby)
+
+# Thunderstorm (optionally "in the vicinity" via VC prefix)
+if echo "$metar" | grep -qE '(^| )[-+]?(VC)?TS'; then
+    icon="storm"
+
+# Hail (optionally preceded by showers descriptor SH)
+elif echo "$metar" | grep -qE '(^| )[-+]?(SH)?GR'; then
+    icon="storm"
+
+# Rain or drizzle (optionally showers SH or freezing FZ)
+elif echo "$metar" | grep -qE '(^| )[-+]?(SH|FZ)?(RA|DZ)'; then
+    icon="rain"
+
+# Snow, snow grains, or ice pellets (optionally showers SH)
+elif echo "$metar" | grep -qE '(^| )[-+]?(SH)?(SN|SG|PL)'; then
+    icon="snow"
+
+# Fog, mist, haze, or smoke (optionally shallow/patches/etc.)
+elif echo "$metar" | grep -qE '(^| )[-+]?(MI|BC|PR|DR|BL)?(FG|BR|HZ|FU)'; then
+    icon="fog"
+
+# --- Sky cover (cloud amount), checked worst-first ---
+# Reported in oktas (eighths of sky covered):
+#   SKC/CLR/NCD/NSC = no cloud (clear / no significant cloud)
+#   FEW  = 1-2 oktas  (few clouds)
+#   SCT  = 3-4 oktas  (scattered)
+#   BKN  = 5-7 oktas  (broken)
+#   OVC  = 8 oktas    (overcast)
+#   VV   = vertical visibility reported instead of cloud layers,
+#          meaning the sky is obscured (e.g. by fog/heavy snow)
+#          and no normal ceiling can be measured
+# Each is followed by a 3-digit height in hundreds of feet,
+# e.g. "BKN008" = broken clouds at 800 ft, "OVC020" = overcast
+# at 2000 ft. We only care about the category, not the height.
+
+elif echo "$metar" | grep -qE '(^| )OVC[0-9]{3}'; then
+    icon="cloudy"
+
+elif echo "$metar" | grep -qE '(^| )BKN[0-9]{3}'; then
+    icon="cloudy"
+
+elif echo "$metar" | grep -qE '(^| )VV[0-9]{3}'; then
+    icon="cloudy"
+
+elif echo "$metar" | grep -qE '(^| )SCT[0-9]{3}'; then
+    icon="partly-cloudy"
+
+elif echo "$metar" | grep -qE '(^| )FEW[0-9]{3}'; then
+    icon="sunny"
+
+# No matches at all (e.g. SKC/CLR/CAVOK, or nothing reported)
+# means clear skies.
+else
+    icon="sunny"
+fi
+
+# ------------------------------------------------------------
+# Emit JSON for eww's defpoll to consume.
+# ------------------------------------------------------------
+echo "{\"station\":\"${city}\",\"tempC\":${temp},\"windKmh\":${wind_kmh},\"icon\":\"${icon}\"}"

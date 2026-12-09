@@ -1,0 +1,4 @@
+#!/bin/sh
+stdbuf -oL xprop -root -spy _XMONAD_STATE \
+  | stdbuf -oL sed -E 's/^_XMONAD_STATE\(UTF8_STRING\) = "(.*)"$/\1/' \
+  | stdbuf -oL sed 's/\\"/"/g'

@@ -1,0 +1,19 @@
+#!/bin/sh
+
+if [ $(uname -s) = "Linux" ]; then
+    active=$(awk '/^Active:/ {print $2}' /proc/meminfo)
+    wired=$(awk '/^Unevictable:/ {print $2}' /proc/meminfo)
+    total=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+else
+    active=$(sysctl -n vm.stats.vm.v_active_count)
+    wired=$(sysctl -n vm.stats.vm.v_wire_count)
+    total=$(sysctl -n vm.stats.vm.v_page_count)
+fi
+
+used=$((active + wired))
+
+if [ "$total" -eq 0 ]; then
+    echo 0
+else
+    echo $((used * 100 / total))
+fi

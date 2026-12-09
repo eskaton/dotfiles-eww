@@ -1,0 +1,163 @@
+* {
+    all: unset;
+
+    font-family: "JetBrainsMonoNL NF Bold";
+    font-size: 18px;
+    font-weight: bold;
+}
+
+.bar {
+    background: #141414;
+    color: #757575;
+}
+
+.left {
+    padding-left: 2px;
+}
+
+.right {
+    padding-right: 2px;
+}
+
+.workspace {
+    padding: 0;
+    margin: 0;
+    color: #757575;
+    min-width: 0;
+    min-height: 0;
+    background: transparent;
+}
+
+.workspace-eventbox:hover .workspace-label {
+   color: white;
+}
+
+.workspace-label {
+    font-weight: normal;
+}
+
+.workspace-label.has-windows {
+    font-weight: bold;
+}
+
+.workspace.active {
+    color: yellow;
+}
+
+.workspace-eventbox:hover .workspace-label {
+    color: #a8a8a8;
+}
+.workspace.active .workspace-eventbox:hover .workspace-label {
+    color: yellow;
+}
+.workspace.visible .workspace-eventbox:hover .workspace-label {
+    color: #a0a0a0;
+}
+
+.separator {
+    color: #757575;
+    padding-left: 4px;
+    padding-right: 4px;
+}
+
+.window-title {
+    color: green;
+    min-width: 10px;
+}
+
+.metric {
+    color: #757575;
+}
+
+.metric-group {
+    padding-right: 2px;
+}
+
+.usage-low {
+  color: green;
+}
+
+.usage-medium {
+    color: #ee9a00;
+}
+
+.usage-high {
+    color: red;
+}
+
+.cpu-icon {
+    min-width: 14px;
+    min-height: 14px;
+    padding-right: 4px;
+}
+
+.memory-icon {
+    min-width: 14px;
+    min-height: 14px;
+    padding-right: 4px;
+}
+
+.disk-icon {
+    min-width: 14px;
+    min-height: 14px;
+    padding-right: 4px;
+}
+
+.weather {
+    color: #757575;
+}
+
+.weather-icon {
+    padding-right: 4px;
+}
+
+.temp-low {
+    color: lightblue;
+}
+.temp-normal {
+    color: green;
+}
+
+.temp-high {
+    color: red;
+}
+
+.date {
+    color: #ee9a00;
+}
+
+.volume-icon {
+    padding-right: 4px;
+}
+
+.network-rx { color: #6cb6ff; }
+
+.network-tx { color: #7bd88f; padding-right: 4px; }
+
+.network-icon { padding-right: 4px; }
+
+.network-separator {
+    color: #dddddd;
+    padding-left: 4px;
+    padding-right: 4px;
+}
+
+.battery-icon {
+    padding-right: 4px;
+}
+
+.battery-low {
+    color: red;
+}
+
+.battery-normal {
+    color: orange;
+}
+
+.battery-high {
+    color: green;
+}
+
+.hostname {
+    color: red;
+}

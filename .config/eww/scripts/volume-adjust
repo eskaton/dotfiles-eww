@@ -1,0 +1,35 @@
+#!/bin/sh
+
+direction="$1"
+
+if [ $(uname -s) = "Linux" ]; then
+    step="5%"
+
+    case "$1" in
+        up)
+            amixer -q set Master "$step"+
+            ;;
+        down)
+            amixer -q set Master "$step"-
+            ;;
+        *)
+            echo "usage: $0 up|down" >&2
+            exit 1
+            ;;
+    esac
+else 
+    step="0.05"
+
+    case "$direction" in
+        up)
+            mixer vol.volume=+${step}:+${step}
+            ;;
+        down)
+            mixer vol.volume=-${step}:-${step}
+            ;;
+        *)
+            echo "usage: $0 up|down" >&2
+            exit 1
+            ;;
+    esac
+fi

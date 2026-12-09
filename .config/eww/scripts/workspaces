@@ -1,0 +1,14 @@
+#!/bin/sh
+
+xprop -root _NET_DESKTOP_NAMES |
+    sed 's/.*= //' |
+    tr ',' '\n' |
+    sed 's/^ *"//; s/" *$//' |
+    awk '
+    BEGIN { printf "[" }
+    {
+        if (NR > 1) printf ","
+        printf "{\"number\":\"%d\",\"name\":\"%s\"}", NR - 1, $0
+    }
+    END { print "]" }
+    '

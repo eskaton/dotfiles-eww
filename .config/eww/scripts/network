@@ -1,0 +1,68 @@
+#!/bin/sh
+# ============================================================
+# Network I/O widget script for eww.
+# Reports inbound (rx) and outbound (tx) throughput for the
+# default-route interface, sharing a single unit for both
+# directions to keep the bar display compact.
+# ============================================================
+
+# Auto-detect the interface used for the default route.
+if [ $(uname -s) = "Linux" ]; then
+    iface=$(ip route show default | awk '{print $5; exit}')
+else
+    iface=$(route -n get default 2>/dev/null | awk '/interface:/ { print $2 }')
+fi
+
+fallback() {
+    echo '{"rx":"0","tx":"0","unit":"KB/s"}'
+    exit 0
+}
+
+[ -z "$iface" ] && fallback
+
+# netstat -ibn -I <iface> gives a line with cumulative byte
+# counters (Ibytes = received, Obytes = transmitted) since boot.
+# Column positions can shift between FreeBSD versions — verify
+# with `netstat -ibn -I <iface>` and check the header row if
+# these numbers don't look right on your system.
+read_bytes() {
+    if [ $(uname -s) = "Linux" ]; then
+        awk -v iface="${iface}:" '
+        $1 == iface{
+            print $2, $10
+            exit
+        }' /proc/net/dev
+    else
+        netstat -ibn -I "$iface" | awk 'NR==2 { print $8, $11 }'
+    fi
+}
+
+set -- $(read_bytes)
+rx1=$1
+tx1=$2
+
+[ -z "$rx1" ] || [ -z "$tx1" ] && fallback
+
+sleep 1
+
+set -- $(read_bytes)
+rx2=$1
+tx2=$2
+
+rx_bytes=$((rx2 - rx1))
+tx_bytes=$((tx2 - tx1))
+
+# Handle counter resets/negative deltas (interface reset, wrap, etc.)
+[ "$rx_bytes" -lt 0 ] && rx_bytes=0
+[ "$tx_bytes" -lt 0 ] && tx_bytes=0
+
+# Format both directions with a single shared unit, chosen
+# based on whichever direction is larger, so the output stays
+# compact (e.g. "120/45 KB/s" instead of two separate units).
+if [ "$rx_bytes" -ge 1048576 ] || [ "$tx_bytes" -ge 1048576 ]; then
+    awk -v r="$rx_bytes" -v t="$tx_bytes" \
+        'BEGIN { printf "{\"rx\":\"%.1f\",\"tx\":\"%.1f\",\"unit\":\"MB/s\"}", r/1048576, t/1048576 }'
+else
+    awk -v r="$rx_bytes" -v t="$tx_bytes" \
+        'BEGIN { printf "{\"rx\":\"%.0f\",\"tx\":\"%.0f\",\"unit\":\"KB/s\"}", r/1024, t/1024 }'
+fi
